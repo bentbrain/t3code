@@ -27,7 +27,7 @@ import {
   nonPlaceholderMessageCondition,
   searchableThreadCondition,
 } from "../orchestration-v2/messageSearchIndex.ts";
-import { isQuestion } from "./isQuestion.ts";
+import { isQuestion, requestText } from "./isQuestion.ts";
 
 const DEFAULT_LIMIT = 50;
 // Candidates hold a "?"; the JS filter drops polite requests, so a page reads a few batches.
@@ -133,12 +133,17 @@ function cutMarkdown(text: string, max: number): string {
   return text.slice(0, end).trimEnd();
 }
 
+// The orchestrator stores the user's reply to an agent's prompt under this id; the agent asked.
+const PROMPT_ANSWER_ID_PREFIX = "async-answer:";
+
+function asksQuestion(row: { readonly messageId: MessageId; readonly text: string }): boolean {
+  return !row.messageId.startsWith(PROMPT_ANSWER_ID_PREFIX) && isQuestion(row.text);
+}
+
 // A mark the user set keeps a message listed although the detector would now pass it over.
 function inclusionOf(row: CandidateRow | MessageRow): QuestionBankInclusion | null {
   if (row.inclusion !== null) return row.inclusion;
-  return row.resolvedAt !== null || row.pinnedAt !== null || isQuestion(row.text)
-    ? "detected"
-    : null;
+  return row.resolvedAt !== null || row.pinnedAt !== null || asksQuestion(row) ? "detected" : null;
 }
 
 // SQLite compares a flag as 0 or 1.
@@ -201,7 +206,8 @@ const make = Effect.gen(function* () {
           AND (CASE WHEN ${sqlFlag(request.removed)} = 1
             THEN marks.inclusion IS 'removed'
             ELSE marks.inclusion IS 'saved' OR (marks.inclusion IS NULL AND (
-              instr(${messageSearchText(sql)}, '?') > 0
+              (instr(${messageSearchText(sql)}, '?') > 0
+                AND messages.message_id NOT LIKE ${`${PROMPT_ANSWER_ID_PREFIX}%`})
               OR marks.resolved_at IS NOT NULL
               OR marks.pinned_at IS NOT NULL))
             END)
@@ -335,7 +341,7 @@ const make = Effect.gen(function* () {
         );
 
   const toEntry = (row: CandidateRow, answer: AnswerRow | undefined): QuestionBankEntry => {
-    const question = cutMarkdown(row.text, QUESTION_BANK_QUESTION_MAX_LENGTH);
+    const question = cutMarkdown(requestText(row.text), QUESTION_BANK_QUESTION_MAX_LENGTH);
     return {
       messageId: row.messageId,
       threadId: row.threadId,
@@ -458,7 +464,7 @@ const make = Effect.gen(function* () {
     // Saving a message the detector already lists only clears a removal, so "saved" keeps
     // meaning the user added it by hand.
     const inclusion =
-      input.inclusion === "saved" && isQuestion(current.text)
+      input.inclusion === "saved" && asksQuestion(current)
         ? null
         : (input.inclusion ?? current.inclusion);
     const stamp = (set: boolean | undefined, at: IsoDateTime | null) =>

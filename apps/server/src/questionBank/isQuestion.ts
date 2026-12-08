@@ -1,4 +1,6 @@
 import { collectAssistantCitations } from "@t3tools/shared/assistantCitations";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 
 const FENCED_CODE = /```[\s\S]*?(?:```|$)/g;
 const INLINE_CODE = /`[^`\n]*`/g;
@@ -22,6 +24,41 @@ const INVERSION =
   /\b(?:is|isn't|are|aren't|was|were|do|does|did|don't|doesn't|didn't|can|can't|could|would|should|will|has|have|had)\s+(?:it|there|that|this|these|those|they|we|i|you|he|she)\b/i;
 const TAG_QUESTION =
   /\b(?:right|correct|yeah|yes|no|ok|okay|eh|true|is it|isn't it|aren't they|don't you think|or not)\s*\?+$/i;
+
+// Codex wraps a prompt in context blocks and puts the user's words under "## My request:".
+const CODEX_REQUEST_HEADING = /^#{1,2} My request(?: for Codex)?:[ \t]*$/gm;
+const CODEX_CONTEXT_BLOCK =
+  /<(in-app-browser-context|image|skill|recommended_plugins|environment_context|user_instructions|INSTRUCTIONS|external_codex_apps_open_page)(?:\s[^>]*)?>[\s\S]*?<\/\1>/g;
+const AGENTS_INSTRUCTIONS_HEADING = /^# AGENTS\.md instructions\b.*$/gm;
+const CODEX_PROMPT_REPLY =
+  /^\s*<send_user_message_question_reply>([\s\S]*?)<\/send_user_message_question_reply>\s*$/;
+const decodePromptReplies = Schema.decodeUnknownOption(
+  Schema.fromJsonString(
+    Schema.Array(Schema.Struct({ question: Schema.String, answer: Schema.String })),
+  ),
+);
+
+const quote = (text: string) => text.replace(/^/gm, "> ");
+
+/**
+ * The part of a message the user wrote, without the context blocks Codex adds. A reply to an
+ * agent's prompt becomes the prompt as a quote followed by the user's answer.
+ */
+export function requestText(text: string): string {
+  const reply = CODEX_PROMPT_REPLY.exec(text);
+  if (reply) {
+    return Option.match(decodePromptReplies(reply[1]), {
+      onNone: () => text,
+      onSome: (items) =>
+        items.map(({ question, answer }) => `${quote(question)}\n\n${answer}`).join("\n\n"),
+    });
+  }
+  let request = text;
+  const headings = [...text.matchAll(CODEX_REQUEST_HEADING)];
+  const last = headings.at(-1);
+  if (last) request = text.slice(last.index + last[0].length);
+  return request.replace(CODEX_CONTEXT_BLOCK, "").replace(AGENTS_INSTRUCTIONS_HEADING, "").trim();
+}
 
 /** The user's own words in a message: a quoted passage counts only through its comment. */
 function userWords(text: string): string {
@@ -53,7 +90,7 @@ function asksInChunk(chunk: string): boolean {
  */
 export function isQuestion(text: string): boolean {
   if (!text.includes("?")) return false;
-  const prose = userWords(text)
+  const prose = userWords(requestText(text))
     .replace(FENCED_CODE, " ")
     .replace(INLINE_CODE, " ")
     .replace(LINK_TARGET, "]")
