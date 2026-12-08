@@ -205,6 +205,10 @@ import {
   QuestionBankListError,
   QuestionBankListInput,
   QuestionBankListResult,
+  QuestionBankStatus,
+  QuestionBankStatusInput,
+  QuestionBankUpdateError,
+  QuestionBankUpdateInput,
 } from "./questionBank.ts";
 import {
   ProviderMcpSignInCompleteInput,
@@ -2352,6 +2356,21 @@ const WsOrchestrationV2ListQuestionsRpc = Rpc.make(ORCHESTRATION_V2_WS_METHODS.l
   error: Schema.Union([QuestionBankListError, EnvironmentAuthorizationError]),
 });
 
+const WsOrchestrationV2GetQuestionStatusRpc = Rpc.make(
+  ORCHESTRATION_V2_WS_METHODS.getQuestionStatus,
+  {
+    payload: QuestionBankStatusInput,
+    success: QuestionBankStatus,
+    error: Schema.Union([QuestionBankListError, EnvironmentAuthorizationError]),
+  },
+);
+
+const WsOrchestrationV2UpdateQuestionRpc = Rpc.make(ORCHESTRATION_V2_WS_METHODS.updateQuestion, {
+  payload: QuestionBankUpdateInput,
+  success: QuestionBankStatus,
+  error: Schema.Union([QuestionBankUpdateError, EnvironmentAuthorizationError]),
+});
+
 const WsOrchestrationV2GetArchivedShellSnapshotRpc = Rpc.make(
   ORCHESTRATION_V2_WS_METHODS.getArchivedShellSnapshot,
   {
@@ -2960,6 +2979,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsOrchestrationV2GetFullThreadDiffRpc,
   WsOrchestrationV2SearchThreadsRpc,
   WsOrchestrationV2ListQuestionsRpc,
+  WsOrchestrationV2GetQuestionStatusRpc,
+  WsOrchestrationV2UpdateQuestionRpc,
   WsOrchestrationV2SearchThreadRpc,
   WsOrchestrationV2SearchThreadStreamRpc,
   WsOrchestrationV2GetArchivedShellSnapshotRpc,

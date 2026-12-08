@@ -73,6 +73,7 @@ import {
   OrchestrationGetFullThreadDiffError,
   OrchestrationSearchThreadsError,
   QuestionBankListError,
+  QuestionBankUpdateError,
   OrchestrationV2SearchThreadError,
   type OrchestrationV2SearchThreadInput,
   type OrchestrationV2ThreadProjection,
@@ -2789,6 +2790,22 @@ export const layerWsRpc = (
               Effect.mapError(
                 (cause) =>
                   new QuestionBankListError({ message: "Failed to list questions", cause }),
+              ),
+            ),
+        [ORCHESTRATION_V2_WS_METHODS.getQuestionStatus]: (input) =>
+          questionBank
+            .status(input.messageId)
+            .pipe(
+              Effect.mapError(
+                (cause) => new QuestionBankListError({ message: cause.message, cause }),
+              ),
+            ),
+        [ORCHESTRATION_V2_WS_METHODS.updateQuestion]: (input) =>
+          questionBank
+            .update(input)
+            .pipe(
+              Effect.mapError(
+                (cause) => new QuestionBankUpdateError({ message: cause.message, cause }),
               ),
             ),
         [ORCHESTRATION_V2_WS_METHODS.getArchivedShellSnapshot]: (input) =>

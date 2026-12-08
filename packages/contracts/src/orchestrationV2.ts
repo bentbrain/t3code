@@ -4504,6 +4504,8 @@ export const ORCHESTRATION_V2_WS_METHODS = {
   getFullThreadDiff: "orchestration.getFullThreadDiff",
   searchThreads: "orchestration.searchThreads",
   listQuestions: "orchestration.listQuestions",
+  getQuestionStatus: "orchestration.getQuestionStatus",
+  updateQuestion: "orchestration.updateQuestion",
   searchThread: "orchestration.searchThread",
   searchThreadStream: "orchestration.searchThreadStream",
   getArchivedShellSnapshot: "orchestration.getArchivedShellSnapshot",

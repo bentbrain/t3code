@@ -22,6 +22,8 @@ const RPC_AGGREGATES = {
   [ORCHESTRATION_V2_WS_METHODS.getFullThreadDiff]: "orchestration",
   [ORCHESTRATION_V2_WS_METHODS.searchThreads]: "orchestration",
   [ORCHESTRATION_V2_WS_METHODS.listQuestions]: "orchestration",
+  [ORCHESTRATION_V2_WS_METHODS.getQuestionStatus]: "orchestration",
+  [ORCHESTRATION_V2_WS_METHODS.updateQuestion]: "orchestration",
   [ORCHESTRATION_V2_WS_METHODS.searchThread]: "orchestration",
   [ORCHESTRATION_V2_WS_METHODS.searchThreadStream]: "orchestration",
   [ORCHESTRATION_V2_WS_METHODS.getArchivedShellSnapshot]: "orchestration",

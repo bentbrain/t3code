@@ -185,6 +185,7 @@ it("tells questions from requests and stray question marks", () => {
     "can you explain why the cache is stale?",
     "that's live now is it?",
     "Sweet, can you build it pls? what options do we have for matching?",
+    "[Assistant quote](t3-citation://v1/a/b/c?text=Use+a+cache.&start=0&end=12&prefix=&suffix=&comment=is+this+the+best+approach%3F) ",
   ];
   const notQuestions = [
     "can you run the tests?",
@@ -195,6 +196,9 @@ it("tells questions from requests and stray question marks", () => {
     "fix the [quote](t3-citation://v1/a?b=c) wording",
     "rename `maybe?` to `optional`",
     "> does this work?\nship it",
+    "Uh, okay, can you update the review?",
+    "can you prune the issues, decide what's worth fixing and what can be closed?",
+    "[Assistant quote](t3-citation://v1/a/b/c?text=Is+it+cached%3F&start=0&end=10&prefix=&suffix=) tidy this up",
   ];
   for (const text of questions) assert.isTrue(isQuestion(text), text);
   for (const text of notQuestions) assert.isFalse(isQuestion(text), text);
@@ -268,6 +272,50 @@ it.layer(layerTest)("QuestionBank", (it) => {
       const limited = yield* bank.list({ limit: 1 });
       assert.lengthOf(limited.entries, 1);
       assert.isTrue(limited.hasMore);
+
+      const ids = (result: { readonly entries: ReadonlyArray<{ readonly messageId: string }> }) =>
+        result.entries.map((entry) => entry.messageId);
+      assert.deepEqual(ids(yield* bank.list({ filter: "unanswered" })), ["q-pending"]);
+
+      // A request the detector passes over comes in when saved and leaves when removed.
+      const saved = yield* bank.update({ messageId: MessageId.make("task"), inclusion: "saved" });
+      assert.equal(saved.inclusion, "saved");
+      assert.include(ids(yield* bank.list({})), "task");
+      yield* bank.update({ messageId: MessageId.make("q-asked"), inclusion: "removed" });
+      assert.notInclude(ids(yield* bank.list({})), "q-asked");
+      assert.deepEqual(ids(yield* bank.list({ filter: "removed" })), ["q-asked"]);
+      const restored = yield* bank.update({
+        messageId: MessageId.make("q-asked"),
+        inclusion: "saved",
+      });
+      assert.equal(restored.inclusion, "detected");
+      yield* bank.update({ messageId: MessageId.make("q-asked"), inclusion: "removed" });
+
+      yield* bank.update({ messageId: MessageId.make("q-steer"), resolved: true, pinned: true });
+      const pinnedView = yield* bank.list({});
+      assert.deepEqual(
+        pinnedView.pinned.map((entry) => entry.messageId),
+        [MessageId.make("q-steer")],
+      );
+      assert.notInclude(ids(pinnedView), "q-steer");
+      assert.deepEqual(ids(yield* bank.list({ filter: "open" })), ["q-pending", "task"]);
+      assert.deepEqual(
+        (yield* bank.list({ filter: "resolved" })).pinned.map((entry) => entry.messageId),
+        [MessageId.make("q-steer")],
+      );
+      const cleared = yield* bank.update({
+        messageId: MessageId.make("q-steer"),
+        resolved: false,
+        pinned: false,
+      });
+      assert.deepEqual(
+        [cleared.inclusion, cleared.resolvedAt, cleared.pinnedAt],
+        ["detected", null, null],
+      );
+      assert.equal(
+        (yield* Effect.flip(bank.status(MessageId.make("a-done"))))._tag,
+        "QuestionNotFoundError",
+      );
     }),
   );
 });

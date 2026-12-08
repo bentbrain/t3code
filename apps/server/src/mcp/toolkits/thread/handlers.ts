@@ -26,6 +26,7 @@ import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
 import type * as ThreadManagement from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as ThreadMessageIntake from "../../../orchestration-v2/ThreadMessageIntake.ts";
 import * as ThreadSearch from "../../../orchestration-v2/ThreadSearch.ts";
+import * as QuestionBank from "../../../questionBank/QuestionBank.ts";
 import * as ScheduledTasks from "../../../scheduledTasks/ScheduledTaskService.ts";
 import { queuedRunsInDeliveryOrder } from "../../../orchestration-v2/QueuedRunOrder.ts";
 import { rejectionText } from "../../../orchestration-v2/runOutput.ts";
@@ -161,6 +162,49 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
         })),
       };
     }),
+  ),
+  t3_question_list: McpToolAccess.readsHistory((input) =>
+    Effect.gen(function* () {
+      const scope = yield* McpInvocationContext.McpInvocationContext;
+      const bank = yield* QuestionBank.QuestionBank;
+      const result = yield* bank
+        .list({
+          limit: input.limit ?? 20,
+          ...(input.query === undefined ? {} : { query: input.query }),
+          ...(input.projectId === undefined ? {} : { projectId: input.projectId }),
+          ...(input.filter === undefined ? {} : { filter: input.filter }),
+        })
+        .pipe(Effect.mapError(unavailable));
+      const withLink = (entry: (typeof result.entries)[number]) => ({
+        ...entry,
+        link: McpInvocationContext.threadLinkFor(scope, entry.threadId, entry.threadTitle),
+      });
+      return {
+        pinned: result.pinned.map(withLink),
+        entries: result.entries.map(withLink),
+        hasMore: result.hasMore,
+      };
+    }),
+  ),
+  t3_question_update: McpToolAccess.writesThreads(
+    (input) => [input.threadId],
+    ({ threadId, ...input }) =>
+      Effect.gen(function* () {
+        const bank = yield* QuestionBank.QuestionBank;
+        const notFound = new OrchestratorMcpFailure({
+          code: "invalid_request",
+          message: `Thread ${threadId} has no message ${input.messageId} from the user.`,
+        });
+        const current = yield* bank
+          .status(input.messageId)
+          .pipe(
+            Effect.mapError((error) =>
+              error._tag === "QuestionNotFoundError" ? notFound : unavailable(),
+            ),
+          );
+        if (current.threadId !== threadId) return yield* notFound;
+        return yield* bank.update(input).pipe(Effect.mapError(unavailable));
+      }),
   ),
   t3_thread_transfer: McpToolAccess.either(
     (input) => input.action === "status",

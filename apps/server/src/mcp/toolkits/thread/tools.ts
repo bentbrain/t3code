@@ -20,12 +20,19 @@ import {
   NonNegativeInt,
   ProjectId,
   clampedPositiveInt,
+  MessageId,
+  QuestionBankEntry,
+  QuestionBankFilter,
+  QuestionBankListInput,
+  QuestionBankStatus,
+  QuestionBankUpdateInput,
 } from "@t3tools/contracts";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Schema from "effect/Schema";
 import { McpSchema, Tool, Toolkit } from "effect/ai";
 
 import * as ThreadSearch from "../../../orchestration-v2/ThreadSearch.ts";
+import * as QuestionBank from "../../../questionBank/QuestionBank.ts";
 import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
 import * as ScheduledTaskService from "../../../scheduledTasks/ScheduledTaskService.ts";
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
@@ -221,6 +228,48 @@ const ThreadSearchTool = Tool.make("t3_thread_search", {
   .annotate(Tool.Readonly, true)
   .annotate(Tool.Destructive, false);
 
+const questionEntry = Schema.Struct({
+  ...QuestionBankEntry.fields,
+  link: Schema.optional(Schema.String),
+});
+
+const QuestionListTool = Tool.make("t3_question_list", {
+  ...commandTool,
+  description:
+    "List questions the user asked agents in this environment, newest first, each with the agent's answer and thread. `query` matches question text or thread title. `filter`: all (default), open, unanswered, resolved, removed. Pinned questions come back separately.",
+  parameters: Schema.Struct({
+    environmentId: OrchestratorMcpEnvironmentTarget,
+    query: QuestionBankListInput.fields.query,
+    projectId: Schema.optional(ProjectId),
+    filter: Schema.optional(QuestionBankFilter),
+    limit: Schema.optional(clampedPositiveInt(50)),
+  }),
+  success: Schema.Struct({
+    pinned: Schema.Array(questionEntry),
+    entries: Schema.Array(questionEntry),
+    hasMore: Schema.Boolean,
+  }),
+  dependencies: [...commandTool.dependencies, QuestionBank.QuestionBank],
+})
+  .annotate(Tool.Readonly, true)
+  .annotate(Tool.Destructive, false);
+
+const QuestionUpdateTool = Tool.make("t3_question_update", {
+  ...commandTool,
+  description:
+    "Change a question in the user's Q&A bank: `resolved`, `pinned`, or `inclusion` (`saved` adds a message of theirs, `removed` takes it out). `messageId` and `threadId` come from t3_question_list.",
+  parameters: Schema.Struct({
+    environmentId: OrchestratorMcpEnvironmentTarget,
+    threadId: ThreadId,
+    messageId: MessageId,
+    inclusion: QuestionBankUpdateInput.fields.inclusion,
+    resolved: QuestionBankUpdateInput.fields.resolved,
+    pinned: QuestionBankUpdateInput.fields.pinned,
+  }),
+  success: QuestionBankStatus,
+  dependencies: [...commandTool.dependencies, QuestionBank.QuestionBank],
+}).annotate(Tool.Destructive, false);
+
 const ScheduledTaskRunTool = Tool.make("run_scheduled_task_now", {
   ...commandTool,
   description:
@@ -259,6 +308,8 @@ const SubmitOutputTool = Tool.make("t3_submit_output", {
 export const ThreadToolkit = Toolkit.make(
   ScheduledTaskRunTool,
   ThreadSearchTool,
+  QuestionListTool,
+  QuestionUpdateTool,
   ThreadConfigureTool,
   ThreadTransferTool,
   ThreadOrganizeTool,

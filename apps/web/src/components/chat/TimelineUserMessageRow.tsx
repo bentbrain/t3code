@@ -34,6 +34,7 @@ import {
   isVideoAttachment,
 } from "../../types";
 import ChatMarkdown from "../ChatMarkdown";
+import { QuestionBankMessageMenu } from "../questions/QuestionBankMessageMenu";
 import {
   ArrowRightIcon,
   CalendarClockIcon,
@@ -934,6 +935,12 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
         {typeof revertTurnCount === "number" && (
           <RevertUserMessageButton turnCount={revertTurnCount} messageId={row.message.id} />
         )}
+        {!folded && userMessage.attribution !== "t3code" ? (
+          <QuestionBankMessageMenu
+            environmentId={ctx.activeThreadEnvironmentId}
+            messageId={row.message.id}
+          />
+        ) : null}
         {copyText && (
           <MessageCopyButton
             text={contextClipboardFragment ? copyText : plainText}

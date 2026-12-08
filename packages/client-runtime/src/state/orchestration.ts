@@ -83,12 +83,34 @@ export function createOrchestrationEnvironmentAtoms<R, E>(
       return Math.max(-1, ...input.threadIds.map((threadId) => removedAt.get(threadId) ?? -1));
     });
   };
+  // Bumped after a Q&A change here, so listings and statuses read the bank again.
+  const questionBankRevision = Atom.family((_environmentId: EnvironmentId) =>
+    Atom.make(0).pipe(Atom.keepAlive),
+  );
+  const refreshQuestionBank = ({ environmentId }: { readonly environmentId: EnvironmentId }) =>
+    questionBankRevision(environmentId);
   return {
     questions: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:orchestration:questions",
       tag: ORCHESTRATION_V2_WS_METHODS.listQuestions,
       staleTimeMs: 0,
       idleTtlMs: 60_000,
+      refreshTrigger: refreshQuestionBank,
+    }),
+    questionStatus: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:orchestration:question-status",
+      tag: ORCHESTRATION_V2_WS_METHODS.getQuestionStatus,
+      staleTimeMs: 0,
+      idleTtlMs: 0,
+      refreshTrigger: refreshQuestionBank,
+    }),
+    updateQuestion: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:orchestration:update-question",
+      tag: ORCHESTRATION_V2_WS_METHODS.updateQuestion,
+      onSuccess: ({ environmentId }, registry) =>
+        Effect.sync(() =>
+          registry.update(questionBankRevision(environmentId), (revision) => revision + 1),
+        ),
     }),
     threadTitles: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:orchestration:thread-titles",

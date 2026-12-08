@@ -1,36 +1,66 @@
+import { collectAssistantCitations } from "@t3tools/shared/assistantCitations";
+
 const FENCED_CODE = /```[\s\S]*?(?:```|$)/g;
 const INLINE_CODE = /`[^`\n]*`/g;
 const LINK_TARGET = /\]\([^)\n]*\)/g;
 const BARE_URL = /\b[a-z][a-z0-9+.-]*:\/\/\S+/gi;
 const QUOTED_LINE = /^[ \t]*>.*$/gm;
-const SENTENCE_BREAK = /(?<=[.!?])\s+|\n+/;
-const ENDS_IN_QUESTION_MARK = /\?[\s"'”’)\]]*$/;
-const CLAUSE_BREAK = /[,;:]\s+|\s[-–—]\s/;
+// A chunk runs to its "?" or "!"; a period does not end one, so "www.example" stays whole.
+const QUESTION_CHUNK = /[^?!\n]*\?+/g;
+const CLAUSE_BREAK = /[,;:]\s+|\.{1,3}\s+|…\s*|\s[-–—]+\s|\s(?=(?:so|but|and|or|then)\s)/i;
 
+const FILLERS =
+  /^(?:(?:ok(?:ay)?|sweet|great|cool|nice|thanks|so|and|but|or|also|then|hey|hi|hm+|uh+|um+|er+|right|alright|yeah|yep|yes|nah+|no|well|oh|ah|now|just|wait|sorry|actually|btw|pls|please)\b[,.!]?\s+)*/i;
 // "Can you fix it?" is a request phrased as a question; "can you explain why?" still asks.
-const POLITE_REQUEST =
-  /^[^\p{L}]*(?:(?:ok(?:ay)?|sweet|great|cool|nice|thanks|so|and|also|hey|hi|right|alright|now|then|please|pls)[,.!]?\s+)*(?:can|could|would|will|wo)(?:n'?t)?\s+(?:you|u|we|ya)\s+(?:(?:please|pls|also|maybe|just|now|then)\s+)*(?!tell\b|explain\b|clarify\b|confirm\b|remind\b|describe\b|summari[sz]e\b|walk\b)\p{L}/iu;
+const REQUEST =
+  /^(?:can|could|would|will|wo)(?:n'?t)?\s+(?:you|u|we|ya)\s+(?:(?:please|pls|also|maybe|just|now|then|quickly)\s+)*(?!tell\b|explain\b|clarify\b|confirm\b|remind\b|describe\b|summari[sz]e\b|walk\b|think\b|guess\b|recall\b|remember\b)\p{L}/iu;
+const REQUEST_PAIR = /\b(?:can|could|would|will|wo)(?:n'?t)?\s+(?:you|u|we|ya)\b/gi;
+const QUESTION_START =
+  /^(?:what|what's|whats|why|how|how's|hows|when|where|which|who|who's|whose|whom|is|isn't|are|aren't|am|was|wasn't|were|weren't|do|does|doesn't|did|didn't|don't|can|can't|could|couldn't|would|wouldn't|should|shouldn't|will|won't|shall|have|has|hasn't|haven't|had|any|anything|anyone|might|may|must)\b/i;
+// "if we ship it, is it easy to roll back?" asks with its verb before the subject.
+const INVERSION =
+  /\b(?:is|isn't|are|aren't|was|were|do|does|did|don't|doesn't|didn't|can|can't|could|would|should|will|has|have|had)\s+(?:it|there|that|this|these|those|they|we|i|you|he|she)\b/i;
+const TAG_QUESTION =
+  /\b(?:right|correct|yeah|yes|no|ok|okay|eh|true|is it|isn't it|aren't they|don't you think|or not)\s*\?+$/i;
+
+/** The user's own words in a message: a quoted passage counts only through its comment. */
+function userWords(text: string): string {
+  const citations = collectAssistantCitations(text);
+  if (citations.length === 0) return text;
+  let cursor = 0;
+  let words = "";
+  for (const { start, end, citation } of citations) {
+    words += `${text.slice(cursor, start)}\n${citation.comment ?? ""}\n`;
+    cursor = end;
+  }
+  return words + text.slice(cursor);
+}
+
+function asksInChunk(chunk: string): boolean {
+  if (TAG_QUESTION.test(chunk)) return true;
+  // Clauses after a request carry on with it: "can you sort them, and what can be closed?"
+  for (const clause of chunk.split(CLAUSE_BREAK)) {
+    const words = clause.trim().replace(FILLERS, "");
+    if (REQUEST.test(words)) return false;
+    if (QUESTION_START.test(words)) return true;
+  }
+  return INVERSION.test(chunk.replace(REQUEST_PAIR, " "));
+}
 
 /**
  * Whether a user message asks something, as opposed to a task that happens to hold a "?"
- * in a URL, a code sample, a quote, or a polite request such as "can you run the tests?".
+ * in a URL, a code sample, a quoted passage, or a polite request such as "can you run the tests?".
  */
 export function isQuestion(text: string): boolean {
   if (!text.includes("?")) return false;
-  const prose = text
+  const prose = userWords(text)
     .replace(FENCED_CODE, " ")
     .replace(INLINE_CODE, " ")
     .replace(LINK_TARGET, "]")
     .replace(BARE_URL, " ")
-    .replace(QUOTED_LINE, " ");
-  return prose
-    .split(SENTENCE_BREAK)
-    .map((sentence) => sentence.trim())
-    .some(
-      (sentence) =>
-        /\p{L}/u.test(sentence) &&
-        ENDS_IN_QUESTION_MARK.test(sentence) &&
-        !POLITE_REQUEST.test(sentence) &&
-        !POLITE_REQUEST.test(sentence.split(CLAUSE_BREAK).at(-1) ?? sentence),
-    );
+    .replace(QUOTED_LINE, " ")
+    .replaceAll("’", "'");
+  return (prose.match(QUESTION_CHUNK) ?? []).some(
+    (chunk) => /\p{L}/u.test(chunk) && asksInChunk(chunk.trim()),
+  );
 }
