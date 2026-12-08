@@ -72,6 +72,7 @@ import {
   type AcpRegistrySetProviderInput,
   OrchestrationGetFullThreadDiffError,
   OrchestrationSearchThreadsError,
+  QuestionBankListError,
   OrchestrationV2SearchThreadError,
   type OrchestrationV2SearchThreadInput,
   type OrchestrationV2ThreadProjection,
@@ -220,6 +221,7 @@ import {
 import { dedupeSnapshotBodies } from "@t3tools/shared/orchestrationV2DedupedBodies";
 import * as ProjectStore from "./orchestration-v2/ProjectStore.ts";
 import * as ThreadSearch from "./orchestration-v2/ThreadSearch.ts";
+import * as QuestionBank from "./questionBank/QuestionBank.ts";
 import * as OrchestrationEventStore from "./persistence/OrchestrationEventStore.ts";
 import { userFacingDispatchErrorMessage } from "./orchestration-v2/UserFacingErrors.ts";
 import * as ProviderRegistry from "./provider/ProviderRegistry.ts";
@@ -2013,6 +2015,7 @@ export const layerWsRpc = (
       const threadWorkspace = yield* ThreadWorkspaceService.ThreadWorkspaceService;
       const eventLoopMonitor = yield* EventLoopMonitor.EventLoopMonitor;
       const threadSearch = yield* ThreadSearch.ThreadSearch;
+      const questionBank = yield* QuestionBank.QuestionBank;
 
       const providerSessionsV2 = yield* ProviderSessionManager.ProviderSessionManagerV2;
       const mcpAppRequests = yield* McpAppRequests.McpAppRequests;
@@ -2779,6 +2782,15 @@ export const layerWsRpc = (
                 }),
             ),
           ),
+        [ORCHESTRATION_V2_WS_METHODS.listQuestions]: (input) =>
+          questionBank
+            .list(input)
+            .pipe(
+              Effect.mapError(
+                (cause) =>
+                  new QuestionBankListError({ message: "Failed to list questions", cause }),
+              ),
+            ),
         [ORCHESTRATION_V2_WS_METHODS.getArchivedShellSnapshot]: (input) =>
           getOrchestrationV2ArchivedShellSnapshot(input),
         [ORCHESTRATION_V2_WS_METHODS.getThreadFamily]: (input) =>

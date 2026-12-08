@@ -1,4 +1,10 @@
-import { ArrowLeftIcon, ArrowRightIcon, ChartNoAxesColumnIcon, SettingsIcon } from "lucide-react";
+import {
+  ArrowLeftIcon,
+  ArrowRightIcon,
+  ChartNoAxesColumnIcon,
+  MessageCircleQuestionIcon,
+  SettingsIcon,
+} from "lucide-react";
 import type { ReactNode } from "react";
 import { T, useGT } from "gt-react";
 import { memo } from "react";
@@ -253,6 +259,10 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
     closeMobileSidebar();
     void navigate({ to: "/issues", search: readIssueListPreferences() });
   };
+  const handleQuestionsClick = () => {
+    closeMobileSidebar();
+    void navigate({ to: "/questions" });
+  };
   const handleSettingsClick = () => {
     closeMobileSidebar();
     void navigate({ to: "/settings" });
@@ -300,6 +310,15 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
               icon={<IssueGlyph.issue />}
               label={gt({ context: "sidebar link to the list of issues" })`Issues`}
               onClick={handleIssuesClick}
+            />
+          ) : null}
+          {!hiddenEntries.includes("questions") ? (
+            <SidebarUtilityItem
+              icon={<MessageCircleQuestionIcon />}
+              label={gt({
+                context: "sidebar link to questions asked to agents and their answers",
+              })`Q&A`}
+              onClick={handleQuestionsClick}
             />
           ) : null}
           {!hiddenEntries.includes("usage") ? (

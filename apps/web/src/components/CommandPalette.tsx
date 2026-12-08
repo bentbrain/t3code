@@ -73,16 +73,17 @@ import {
   FolderGit2Icon,
   FolderIcon,
   FolderPlusIcon,
-  MessageSquareDashedIcon,
   LinkIcon,
+  MessageCircleQuestionIcon,
+  MessageSquareDashedIcon,
   MessageSquareIcon,
-  PaletteIcon,
-  RotateCcwIcon,
-  SettingsIcon,
   MonitorIcon,
+  PaletteIcon,
   PinIcon,
   PinOffIcon,
   PlugIcon,
+  RotateCcwIcon,
+  SettingsIcon,
   SquarePenIcon,
   TextSearchIcon,
   UserPlusIcon,
@@ -1934,6 +1935,17 @@ function OpenCommandPaletteDialog(props: {
       },
     });
   }
+
+  actionItems.push({
+    kind: "action",
+    value: "action:questions",
+    searchTerms: ["q&a", "questions", "answers", "asked", "question bank", "faq"],
+    title: gt`Open Q&A`,
+    icon: <MessageCircleQuestionIcon className={ITEM_ICON_CLASS} />,
+    run: async () => {
+      await navigate({ to: "/questions" });
+    },
+  });
 
   actionItems.push({
     kind: "action",
